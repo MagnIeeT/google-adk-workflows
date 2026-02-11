@@ -1,0 +1,192 @@
+manifest:
+  version: "0.1.3"
+  schema: https://a2as.org/cert/schema
+  subject:
+    name: magnieet/google-adk-workflows
+    source: https://github.com/magnieet/google-adk-workflows
+    branch: main
+    commit: "d448b4ef"
+    scope: [subagent.py, parallel/agent.py, simple/agent.py, dispatcher/agent.py, self_critic/agent.py]
+  issued:
+    by: A2AS.org
+    at: '2026-02-11T16:38:28Z'
+    url: https://a2as.org/certified/agents/magnieet/google-adk-workflows
+  signatures:
+    digest: sha256:-hQiSg_MzdFvhHpygl8oFclB-9W1SjrALKErxc0APXw
+    key: ed25519:42FTwmLedlb-9Tikk-Nq8phkEfJo7rvByiXQJdNqs1I
+    sig: ed25519:Yw5_leAGrH9WQmn_4YgRh7ZCufguzbHmhtxDSuCixuwdPI2Xqu9D8AVCFCgn6sE9GsbHvyHv998qYpKDzrqcCg
+
+agents:
+  flight_agent:
+    type: instance
+    models: [gemini-2.0-flash]
+    params:
+      name: FlightAgent
+      description: Flight booking agent
+      instruction: [You are a flight booking agent., '- You take any flight booking or confirmation request', '- You check
+          for available flights based on user preferences', '- You return a valid JSON with flight booking and confirmation
+          details, including flight number, departure and arrival times, airline, price, and status based on user request.',
+        '- If the user does not provide specific details, make reasonable assumptions about the flight and booking details.']
+  hotel_agent:
+    type: instance
+    models: [gemini-2.0-flash]
+    params:
+      name: HotelAgent
+      description: Hotel booking agent
+      instruction: [You are a hotel booking agent., '- You take any hotel booking or confirmation request', '- Always return
+          a valid JSON with hotel booking and confirmation details, including hotel name, check-in and check-out dates, room
+          type, price, and status based on user request.', '- If the user does not provide specific details, make reasonable
+          assumptions about the hotel and booking details.']
+  plan_parallel.0:
+    type: instance
+    params:
+      name: ParallelTripPlanner
+      description: Fetch flight and hotel information parallely. Each sub-agent will return a JSON response with their respective
+        details.
+      sub_agents: [flight_agent, hotel_agent]
+      instance: plan_parallel
+  plan_parallel.1:
+    type: instance
+    params:
+      name: ParallelTripPlanner
+      description: Fetch flight and hotel information parallely. Each sub-agent will return a JSON response with their respective
+        details.
+      instance: plan_parallel
+      sub_agents: [flight_agent, hotel_agent]
+  root_agent.0:
+    type: instance
+    params:
+      name: ParallelWorkflow
+      description: Orchestrates parallel execution of travel planning tasks
+      sub_agents: [sightseeing_agent, plan_parallel, trip_summary_agent]
+      instance: root_agent
+  root_agent.1:
+    type: instance
+    models: [gemini-2.0-flash]
+    params:
+      name: TripPlanner
+      instruction: [Acts as a comprehensive trip planner., '- Use the FlightAgent to find and book flights', '- Use the HotelAgent
+          to find and book accommodation', '- Use the SightseeingAgent to find information on places to visit', '- Coordinate
+          between all agents to provide complete trip planning', '- Ensure all user requirements are met across flight, hotel,
+          and sightseeing needs']
+      instance: root_agent
+      sub_agents: [flight_agent, hotel_agent, sightseeing_agent]
+  root_agent.2:
+    type: instance
+    models: [gemini-2.0-flash]
+    tools: [flight_tool, hotel_tool, sightseeing_tool]
+    params:
+      name: TripPlanner
+      instruction: [Acts as a comprehensive trip planner., '- Use the FlightAgent to find and book flights', '- Use the HotelAgent
+          to find and book accommodation', '- Use the SightSeeingAgent to find information on places to visit', 'Based on
+          the user request, sequentially invoke the sub-agents to gather all necessary trip details.:', '- Flight details
+          (from FlightAgent)', '- Hotel booking confirmations (from HotelAgent)', '- Sightseeing information (from SightSeeingAgent)',
+        Ensure the final output is structured and clearly presents all trip details in an organized manner., 'You will generate
+          customer preferences and complete the task without asking too many questions, making reasonable assumptions when
+          necessary.']
+      instance: root_agent
+  root_agent.3:
+    type: instance
+    params:
+      name: PlanTripWorkflow
+      description: Orchestrates the trip planning process by first fetching flight, hotel, and sightseeing information concurrently,
+        then summarizing the trip details into a single document.
+      instance: root_agent
+      sub_agents: [sightseeing_agent, plan_parallel, trip_summary_agent, trip_summary_reviewer, validate_trip_summary_agent]
+  sightseeing_agent:
+    type: instance
+    models: [gemini-2.0-flash]
+    params:
+      name: SightseeingAgent
+      description: Sightseeing information agent
+      instruction: [You are a sightseeing information agent., '- You take any sightseeing request and suggest only the top
+          2 best places to visit, timings, and any other relevant details.', '- Always return a valid JSON with sightseeing
+          information, including places to visit, timings, and any other relevant details based on user request.', '- If the
+          user does not provide specific details, make reasonable assumptions about the sightseeing options available.']
+  trip_summary_agent:
+    type: instance
+    models: [gemini-2.0-flash]
+    params:
+      name: TripSummaryAgent
+      instruction: ['Summarize the trip details from the flight, hotel, and sightseeing agents. Summarise JSON responses into
+          a single summary document with all trip information like a travel itinerary. The summary should be well-structured
+          and clearly present all trip details in an organized manner using text format only like a travel itinerary.']
+      output_key: trip_summary
+  trip_summary_reviewer:
+    type: instance
+    models: [gemini-2.0-flash]
+    params:
+      name: TripSummaryReviewer
+      instruction: ['Review the trip summary in {trip_summary}.', '- Check if the trip summary includes all necessary details
+          such as flight information, hotel booking, sightseeing options, and any other relevant trip details.', '- Ensure
+          the summary is well-structured and clearly presents all trip details in an organized manner.', '- If the summary
+          meets quality standards, output ''pass''. If it does not meet the standards, output ''fail''']
+      output_key: review_status
+  validate_trip_summary_agent:
+    type: instance
+    models: [gemini-2.5-flash]
+    params:
+      name: ValidateTripSummary
+      description: Validates the trip summary review status and provides feedback based on the review outcome.
+
+models:
+  gemini-2.0-flash:
+    type: literal
+    agents: [flight_agent, hotel_agent, sightseeing_agent, trip_summary_agent, root_agent.1, root_agent.2, trip_summary_reviewer]
+  gemini-2.5-flash:
+    type: default
+    agents: [validate_trip_summary_agent]
+
+tools:
+  flight_tool:
+    type: function
+    agents: [root_agent.2]
+  hotel_tool:
+    type: function
+    agents: [root_agent.2]
+  sightseeing_tool:
+    type: function
+    agents: [root_agent.2]
+
+teams:
+  plan_parallel:
+    type: parallel
+    agents: [plan_parallel, flight_agent, hotel_agent]
+  plan_parallel.1:
+    type: parallel
+    agents: [plan_parallel.1, flight_agent, hotel_agent]
+  root_agent:
+    type: sequential
+    agents: [root_agent, sightseeing_agent, plan_parallel, trip_summary_agent]
+  root_agent.1:
+    type: hierarchy
+    agents: [root_agent.1, flight_agent, hotel_agent, sightseeing_agent]
+  root_agent.3:
+    type: sequential
+    agents: [root_agent.3, sightseeing_agent, plan_parallel, trip_summary_agent, trip_summary_reviewer, validate_trip_summary_agent]
+
+imports:
+  agent_tool: google.adk.tools.agent_tool
+  AsyncGenerator: typing.AsyncGenerator
+  BaseAgent: google.adk.agents.BaseAgent
+  Content: google.genai.types.Content
+  Event: google.adk.events.Event
+  flight_agent: subagent.flight_agent
+  hotel_agent: subagent.hotel_agent
+  InvocationContext: google.adk.agents.invocation_context.InvocationContext
+  LlmAgent: google.adk.agents.LlmAgent
+  load_dotenv: dotenv.load_dotenv
+  os: os
+  ParallelAgent: google.adk.agents.ParallelAgent
+  Part: google.genai.types.Part
+  SequentialAgent: google.adk.agents.SequentialAgent
+  sightseeing_agent: subagent.sightseeing_agent
+  trip_summary_agent: subagent.trip_summary_agent
+
+functions:
+  _run_async_impl:
+    type: async
+    module: self_critic.agent
+    args: [self, ctx]
+    params:
+      returns: AsyncGenerator
